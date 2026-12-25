@@ -1,0 +1,278 @@
+/* =========================================
+   CHAT CONTAINER
+========================================= */
+
+.chats {
+  width: 100%;
+  max-width: 900px;
+  height: 100%;
+  margin: 0 auto;
+  padding: 30px 24px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  box-sizing: border-box;
+
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+/* =========================================
+   USER MESSAGE
+========================================= */
+
+.userDiv {
+  display: flex;
+  justify-content: flex-end;
+  width: 100%;
+  font-size: 0.95rem;
+}
+
+.userMessage {
+  background-color: #323232;
+  color: #ffffff;
+  padding: 12px 18px;
+  border-radius: 18px;
+  max-width: 75%;
+  width: fit-content;
+  margin: 0;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+/* =========================================
+   GPT MESSAGE
+========================================= */
+
+.gptDiv,
+.gptChat {
+  width: 100%;
+  max-width: 100%;
+  color: #ececec;
+  font-size: 0.95rem;
+  line-height: 1.7;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+/* GPT paragraphs */
+
+.gptDiv p,
+.gptChat p {
+  margin: 12px 0;
+  text-align: left;
+}
+
+/* GPT headings */
+
+.gptDiv h1,
+.gptDiv h2,
+.gptDiv h3,
+.gptDiv h4,
+.gptChat h1,
+.gptChat h2,
+.gptChat h3,
+.gptChat h4 {
+  text-align: left;
+  margin: 20px 0 12px;
+  color: #ffffff;
+  line-height: 1.4;
+}
+
+/* Lists */
+
+.gptDiv ul,
+.gptDiv ol,
+.gptChat ul,
+.gptChat ol {
+  padding-left: 28px;
+  margin: 12px 0;
+}
+
+.gptDiv li,
+.gptChat li {
+  margin: 6px 0;
+}
+
+/* =========================================
+   CODE BLOCK FORMATTING
+========================================= */
+
+.gptDiv pre,
+.gptChat pre {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+
+  background-color: #0d1117 !important;
+  padding: 20px;
+  margin: 18px 0;
+
+  border-radius: 10px;
+  border: 1px solid #30363d;
+
+  overflow-x: auto;
+  overflow-y: hidden;
+
+  text-align: left !important;
+  white-space: pre;
+  tab-size: 2;
+}
+
+/* Code inside pre */
+
+.gptDiv pre code,
+.gptChat pre code {
+  display: block;
+
+  background: transparent !important;
+  border: none;
+
+  padding: 0;
+  margin: 0;
+
+  font-family: "Fira Code", "Consolas", monospace;
+  font-size: 14px;
+  line-height: 1.7;
+
+  text-align: left !important;
+  white-space: pre;
+  overflow-wrap: normal;
+
+  color: #e6edf3;
+}
+
+/* =========================================
+   INLINE CODE
+========================================= */
+
+.gptDiv :not(pre) > code,
+.gptChat :not(pre) > code {
+  background-color: #30363d;
+  color: #f0883e;
+
+  padding: 3px 7px;
+  border-radius: 5px;
+
+  font-family: "Fira Code", Consolas, monospace;
+  font-size: 0.88em;
+}
+
+/* =========================================
+   BLOCKQUOTES
+========================================= */
+
+.gptDiv blockquote,
+.gptChat blockquote {
+  border-left: 4px solid #777;
+  padding-left: 16px;
+  margin: 16px 0;
+  color: #bdbdbd;
+}
+
+/* =========================================
+   TABLES
+========================================= */
+
+.gptDiv table,
+.gptChat table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 18px 0;
+  display: block;
+  overflow-x: auto;
+}
+
+.gptDiv th,
+.gptDiv td,
+.gptChat th,
+.gptChat td {
+  border: 1px solid #444;
+  padding: 10px 14px;
+  text-align: left;
+}
+
+.gptDiv th,
+.gptChat th {
+  background: #303030;
+}
+
+/* =========================================
+   LINKS
+========================================= */
+
+.gptDiv a,
+.gptChat a {
+  color: #8ab4f8;
+  text-decoration: none;
+}
+
+.gptDiv a:hover,
+.gptChat a:hover {
+  text-decoration: underline;
+}
+
+/* =========================================
+   HORIZONTAL RULE
+========================================= */
+
+.gptDiv hr,
+.gptChat hr {
+  border: none;
+  border-top: 1px solid #444;
+  margin: 22px 0;
+}
+
+/* =========================================
+   RESPONSIVE DESIGN
+========================================= */
+
+@media (max-width: 768px) {
+  .chats {
+    padding: 20px 14px;
+  }
+
+  .userMessage {
+    max-width: 85%;
+  }
+
+  .gptDiv pre,
+  .gptChat pre {
+    padding: 14px;
+  }
+
+  .gptDiv pre code,
+  .gptChat pre code {
+    font-size: 12px;
+  }
+}
+
+/* =========================================
+   CUSTOM CHAT SCROLLBAR
+========================================= */
+
+/* Chrome, Edge, Safari */
+.chats::-webkit-scrollbar {
+  width: 6px;
+}
+
+.chats::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.chats::-webkit-scrollbar-thumb {
+  background: #444;
+  border-radius: 20px;
+  transition: background 0.3s ease;
+}
+
+.chats::-webkit-scrollbar-thumb:hover {
+  background: #777;
+}
+
+/* Firefox */
+.chats {
+  scrollbar-width: thin;
+  scrollbar-color: #444 transparent;
+}
