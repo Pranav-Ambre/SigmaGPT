@@ -16,7 +16,6 @@ const csrfClientIdentifier = (req, res, next) => {
       maxAge: 7 * 24 * 60 * 60 * 1000,
     });
 
-    // Make it available to the current request too.
     req.cookies.csrfClientId = clientId;
   }
 
