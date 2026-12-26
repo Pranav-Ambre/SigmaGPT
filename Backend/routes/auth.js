@@ -22,15 +22,13 @@ import loginLimiter from "../middleware/loginLimiter.js";
 const router = express.Router();
 
 // Cookie configuration
-// Access token cookie
-
 const isProduction = process.env.NODE_ENV === "production";
 
 // Access token cookie
 const accessCookieOptions = {
   httpOnly: true,
   secure: isProduction,
-  sameSite: "lax",
+  sameSite: isProduction ? "none" : "lax",
   maxAge: 15 * 60 * 1000,
   path: "/",
 };
@@ -39,7 +37,7 @@ const accessCookieOptions = {
 const refreshCookieOptions = {
   httpOnly: true,
   secure: isProduction,
-  sameSite: "lax",
+  sameSite: isProduction ? "none" : "lax",
   maxAge: 7 * 24 * 60 * 60 * 1000,
   path: "/api/auth",
 };
