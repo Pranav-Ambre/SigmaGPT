@@ -6,7 +6,7 @@ import cors from "cors";
 import helmet from "helmet";
 import cookieParser from "cookie-parser";
 import mongoose from "mongoose";
-import {rateLimit} from "express-rate-limit";
+import { rateLimit } from "express-rate-limit";
 import "dotenv/config";
 
 import passport from "./config/passport.js";
@@ -15,24 +15,52 @@ import chatRoute from "./routes/chat.js";
 import csrfClientIdentifier from "./middleware/csrfClientIdentifier.js";
 import validateEnvironment from "./config/env.js";
 
+// Validate required environment variables
 validateEnvironment();
+
 const app = express();
 const PORT = process.env.PORT || 8080;
+const isProduction = process.env.NODE_ENV === "production";
+
+// ===============================
+// CORS CONFIGURATION
+// ===============================
+
+const allowedOrigins = (
+  process.env.CLIENT_URLS ||
+  process.env.CLIENT_URL ||
+  "http://localhost:5173"
+)
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      // Allow requests without an Origin header
+      // (health checks and server-to-server requests).
+      if (!origin || allowedOrigins.includes(origin)) {
+        return callback(null, true);
+      }
+
+      console.warn(`Blocked CORS origin: ${origin}`);
+      return callback(null, false);
+    },
+
+    credentials: true,
+
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+
+    allowedHeaders: ["Content-Type", "Authorization", "X-CSRF-Token"],
+  }),
+);
 
 // ===============================
 // SECURITY MIDDLEWARE
 // ===============================
 
 app.use(helmet());
-
-app.use(
-  cors({
-    origin: process.env.CLIENT_URL || "http://localhost:5173",
-    credentials: true,
-    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization", "X-CSRF-Token"],
-  }),
-);
 
 // ===============================
 // GENERAL MIDDLEWARE
@@ -46,17 +74,15 @@ app.use(csrfClientIdentifier);
 app.use(passport.initialize());
 
 // ===============================
-// AUTH RATE LIMITERS
+// AUTH RATE LIMITER
 // ===============================
 
-const isProduction = process.env.NODE_ENV === "production";
-
-// General authentication limiter
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: isProduction ? 30 : 100,
   standardHeaders: "draft-8",
   legacyHeaders: false,
+
   message: {
     success: false,
     message: "Too many authentication requests. Please try again later.",
@@ -76,7 +102,7 @@ app.use("/api", chatRoute);
 // ===============================
 
 app.get("/", (req, res) => {
-  res.json({
+  res.status(200).json({
     success: true,
     message: "SigmaGPT Backend is running",
   });
@@ -89,7 +115,6 @@ app.get("/", (req, res) => {
 app.use((err, req, res, next) => {
   console.error("Server error:", err);
 
-  // CSRF validation error
   if (err.code === "EBADCSRFTOKEN") {
     return res.status(403).json({
       success: false,
@@ -97,7 +122,6 @@ app.use((err, req, res, next) => {
     });
   }
 
-  // Invalid JSON request
   if (err instanceof SyntaxError && err.status === 400 && "body" in err) {
     return res.status(400).json({
       success: false,
@@ -105,7 +129,6 @@ app.use((err, req, res, next) => {
     });
   }
 
-  // Payload too large
   if (err.status === 413) {
     return res.status(413).json({
       success: false,
@@ -113,7 +136,6 @@ app.use((err, req, res, next) => {
     });
   }
 
-  // Default server error
   return res.status(500).json({
     success: false,
     message: "Internal server error",
@@ -133,7 +155,7 @@ const connectDB = async () => {
     console.log("Connected with Database!!");
 
     app.listen(PORT, "0.0.0.0", () => {
-      console.log(`Server running at http://localhost:${PORT}`);
+      console.log(`Server running on port ${PORT}`);
     });
   } catch (error) {
     console.error("Database connection failed:", error);
@@ -143,15 +165,21 @@ const connectDB = async () => {
 
 connectDB();
 
-// Clean Database Shutdown
+// ===============================
+// GRACEFUL SHUTDOWN
+// ===============================
+
+let isShuttingDown = false;
 
 const shutdown = async (signal) => {
+  if (isShuttingDown) return;
+
+  isShuttingDown = true;
   console.log(`${signal} received. Closing server...`);
 
   try {
     await mongoose.connection.close();
     console.log("MongoDB connection closed.");
-
     process.exit(0);
   } catch (error) {
     console.error("Error during shutdown:", error);
