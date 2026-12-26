@@ -3,6 +3,10 @@ import Chat from "./Chat.jsx";
 import { MyContext } from "./MyContext.jsx";
 import { useContext, useEffect, useState } from "react";
 import { ScaleLoader } from "react-spinners";
+import { useAuth } from "./context/AuthContext";
+import { apiFetch } from "./utils/api";
+
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8080";
 
 function ChatWindow() {
   const {
@@ -16,35 +20,51 @@ function ChatWindow() {
     setPrevChat,
     setNewChat,
   } = useContext(MyContext);
+
+  const { checkAuth, user, logout } = useAuth();
+
   const [loading, setLoading] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
 
   const getReply = async () => {
+    if (!prompt.trim() || loading) return;
+
     setLoading(true);
     setNewChat(false);
-    const options = {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        message: prompt,
-        threadId: currThreadId,
-      }),
-    };
 
     try {
-      const response = await fetch("http://localhost:8080/api/chat", options);
+      const response = await apiFetch("/api/chat", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          message: prompt,
+          threadId: currThreadId,
+        }),
+      });
+
+      if (response.status === 401) {
+        await checkAuth();
+        return;
+      }
+
       const res = await response.json();
+
+      if (!response.ok) {
+        throw new Error(res.message || "Failed to generate response");
+      }
+
       console.log(res);
       setReply(res.reply);
-    } catch (err) {
-      console.log(err);
+    } catch (error) {
+      console.error("Chat error:", error);
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
-  // Appending new chat to prevChats
+  // Append new messages to previous chat
   useEffect(() => {
     if (prompt && reply) {
       setPrevChat((prevChat) => [
@@ -59,11 +79,20 @@ function ChatWindow() {
         },
       ]);
     }
+
     setPrompt("");
   }, [reply]);
 
   const handleProfileClick = () => {
-    setIsOpen(!isOpen);
+    setIsOpen((prev) => !prev);
+  };
+
+  const handleLogout = async () => {
+    try {
+      await logout();
+    } catch (error) {
+      console.error("Logout error:", error);
+    }
   };
 
   return (
@@ -72,6 +101,7 @@ function ChatWindow() {
         <span>
           SigmaGPT<i className="fa-solid fa-chevron-down"></i>
         </span>
+
         <div className="userIconDiv" onClick={handleProfileClick}>
           <span className="userIcon">
             <i className="fa-solid fa-user"></i>
@@ -82,30 +112,49 @@ function ChatWindow() {
       {isOpen && (
         <div className="dropDown">
           <div className="dropDownItem">
+            <i className="fa-solid fa-user"></i>
+            {user?.name || user?.email || "My Account"}
+          </div>
+
+          <div className="dropDownItem">
             <i className="fa-solid fa-gear"></i> Settings
           </div>
+
           <div className="dropDownItem">
             <i className="fa-solid fa-cloud-arrow-up"></i> Upgrade plan
           </div>
-          <div className="dropDownItem">
+
+          <div
+            className="dropDownItem"
+            onClick={handleLogout}
+            style={{ cursor: "pointer" }}
+          >
             <i className="fa-solid fa-right-from-bracket"></i> Log out
           </div>
         </div>
       )}
-      <Chat></Chat>
-      <ScaleLoader color="#fff" loading={loading}></ScaleLoader>
+
+      <Chat />
+
+      <ScaleLoader color="#fff" loading={loading} />
+
       <div className="chatInput">
         <div className="inputBox">
           <input
             placeholder="Ask anything"
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
-            onKeyDown={(e) => (e.key === "Enter" ? getReply() : "")}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") getReply();
+            }}
+            disabled={loading}
           />
+
           <div id="submit" onClick={getReply}>
             <i className="fa-solid fa-paper-plane"></i>
           </div>
         </div>
+
         <p className="info">
           SigmaGPT can make mistakes. Check important info. See Cookie
           Preferences.
@@ -114,4 +163,5 @@ function ChatWindow() {
     </div>
   );
 }
+
 export default ChatWindow;

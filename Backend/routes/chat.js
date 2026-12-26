@@ -1,95 +1,172 @@
 import express from "express";
 import Thread from "../models/Thread.js";
+import authMiddleware from "../middleware/authMiddleware.js";
 import getOpenAIAPIResponse from "../utils/openai.js";
+import { doubleCsrfProtection } from "../middleware/csrfMiddleware.js";
 
 const router = express.Router();
 
-router.post("/test", async (req, res) => {
-  try {
-    const thread = new Thread({
-      threadId: "xyz",
-      title: "Testing New Thread",
-    });
-    const response = await thread.save();
-    res.send(response);
-  } catch (err) {
-    console.log(err);
-    res.status(500).json({ error: "Failed to save in DB" });
-  }
-});
+// Protect every route in this router
+router.use(authMiddleware);
 
-// Get All Threads
+// ===============================
+// GET ALL USER THREADS
+// ===============================
+
 router.get("/thread", async (req, res) => {
   try {
-    const threads = await Thread.find({}).sort({ updatedAt: -1 });
-    res.json(threads);
-  } catch (err) {
-    console.log(err);
-    res.status(500).json({ error: "Failed to Fatch Data" });
+    const threads = await Thread.find({
+      user: req.user.id,
+    }).sort({ updatedAt: -1 });
+
+    return res.status(200).json(threads);
+  } catch (error) {
+    console.error(error);
+
+    return res.status(500).json({
+      error: "Failed to fetch threads",
+    });
   }
 });
+
+// ===============================
+// GET SINGLE THREAD
+// ===============================
 
 router.get("/thread/:threadId", async (req, res) => {
-  const { threadId } = req.params;
   try {
-    const thread = await Thread.findOne({ threadId });
+    const thread = await Thread.findOne({
+      threadId: req.params.threadId,
+      user: req.user.id,
+    });
 
     if (!thread) {
-      res.status(404).json({ error: "Thread not found" });
+      return res.status(404).json({
+        error: "Thread not found",
+      });
     }
 
-    res.json(thread.messages);
-  } catch (err) {
-    console.log(err);
-    res.status(500).json({ error: "Failed to fatch Chat" });
+    return res.status(200).json(thread.messages);
+  } catch (error) {
+    console.error(error);
+
+    return res.status(500).json({
+      error: "Failed to fetch chat",
+    });
   }
 });
 
-router.delete("/thread/:threadId", async (req, res) => {
-  const { threadId } = req.params;
+// ===============================
+// DELETE THREAD
+// ===============================
+
+router.delete("/thread/:threadId", doubleCsrfProtection, async (req, res) => {
   try {
-    const deletedThread = await Thread.findOneAndDelete({ threadId });
+    const deletedThread = await Thread.findOneAndDelete({
+      threadId: req.params.threadId,
+      user: req.user.id,
+    });
 
     if (!deletedThread) {
-      res.status(404).json({ error: "Thread not found" });
+      return res.status(404).json({
+        error: "Thread not found",
+      });
     }
-    res.status(200).json({ success: "Thread Deleted Successfully" });
-  } catch (err) {
-    console.log(err);
-    res.status(500).json({ error: "Failed to delete thread" });
+
+    return res.status(200).json({
+      success: true,
+      message: "Thread deleted successfully",
+    });
+  } catch (error) {
+    console.error(error);
+
+    return res.status(500).json({
+      error: "Failed to delete thread",
+    });
   }
 });
 
-router.post("/chat", async (req, res) => {
+// ===============================
+// CHAT API
+// ===============================
+
+router.post("/chat", doubleCsrfProtection, async (req, res) => {
   const { threadId, message } = req.body;
 
-  if (!threadId || !message) {
-    res.status(400).json({ error: "missing required fields" });
+  // Validate input types
+  if (typeof threadId !== "string" || typeof message !== "string") {
+    return res.status(400).json({
+      success: false,
+      error: "Thread ID and message must be strings",
+    });
+  }
+
+  const normalizedThreadId = threadId.trim();
+  const normalizedMessage = message.trim();
+
+  // Validate thread ID
+  if (normalizedThreadId.length === 0 || normalizedThreadId.length > 100) {
+    return res.status(400).json({
+      success: false,
+      error: "Invalid thread ID",
+    });
+  }
+
+  // Validate message
+  if (normalizedMessage.length === 0 || normalizedMessage.length > 10000) {
+    return res.status(400).json({
+      success: false,
+      error: "Message must contain between 1 and 10000 characters",
+    });
   }
 
   try {
-    let thread = await Thread.findOne({ threadId });
+    let thread = await Thread.findOne({
+      threadId: normalizedThreadId,
+      user: req.user.id,
+    });
 
     if (!thread) {
       thread = new Thread({
-        threadId,
-        title: message,
-        messages: [{ role: "user", content: message }],
+        threadId: normalizedThreadId,
+        user: req.user.id,
+        title: normalizedMessage.slice(0, 100),
+        messages: [
+          {
+            role: "user",
+            content: normalizedMessage,
+          },
+        ],
       });
     } else {
-      thread.messages.push({ role: "user", content: message });
+      thread.messages.push({
+        role: "user",
+        content: normalizedMessage,
+      });
     }
 
-    const assistantReplay = await getOpenAIAPIResponse(message);
+    const assistantReply = await getOpenAIAPIResponse(normalizedMessage);
 
-    thread.messages.push({ role: "assistant", content: assistantReplay });
+    thread.messages.push({
+      role: "assistant",
+      content: assistantReply,
+    });
+
     thread.updatedAt = new Date();
 
     await thread.save();
-    res.json({ reply: assistantReplay });
-  } catch (err) {
-    console.log(err);
-    res.status(500).json({ error: "something went wrong" });
+
+    return res.status(200).json({
+      reply: assistantReply,
+    });
+  } catch (error) {
+    console.error("Chat API error:", error);
+
+    return res.status(500).json({
+      success: false,
+      error: "Something went wrong",
+    });
   }
 });
+
 export default router;

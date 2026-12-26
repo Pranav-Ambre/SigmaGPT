@@ -1,7 +1,11 @@
 import "./Sidebar.css";
-import { useContext, useEffect } from "react";
+import { useContext, useEffect, useCallback } from "react";
 import { MyContext } from "./MyContext";
 import { v1 as uuidv1 } from "uuid";
+import { useAuth } from "./context/AuthContext";
+import { apiFetch } from "./utils/api";
+
+
 
 function Sidebar() {
   const {
@@ -15,24 +19,38 @@ function Sidebar() {
     setPrevChat,
   } = useContext(MyContext);
 
-  const getAllThreads = async () => {
+  const { checkAuth } = useAuth();
+
+  const getAllThreads = useCallback(async () => {
     try {
-      const response = await fetch("http://localhost:8080/api/thread");
-      const res = await response.json();
-      const filteredData = res.map((thread) => ({
-        threadId: thread.threadId,
-        title: thread.title,
-      }));
-      // console.log(filteredData);
-      setAllThreads(filteredData);
-    } catch (err) {
-      console.log(err);
+      const response = await apiFetch("/api/thread", {
+        method: "GET",
+      });
+
+      if (response.status === 401) {
+        await checkAuth();
+        return;
+      }
+
+      if (!response.ok) {
+        throw new Error("Failed to fetch chat history");
+      }
+
+      const data = await response.json();
+
+      // Your backend may return either an array or an object.
+      const threads = Array.isArray(data) ? data : data.threads;
+
+      setAllThreads(Array.isArray(threads) ? threads : []);
+    } catch (error) {
+      console.error("Error fetching threads:", error);
+      setAllThreads([]);
     }
-  };
+  }, [checkAuth, setAllThreads]);
 
   useEffect(() => {
     getAllThreads();
-  }, [currThreadId]);
+  }, [getAllThreads, currThreadId]);
 
   const createNewChat = () => {
     setNewChat(true);
@@ -43,57 +61,80 @@ function Sidebar() {
   };
 
   const changeThread = async (newThreadId) => {
-    setCurrThreadId(newThreadId);
     try {
-      const response = await fetch(
-        `http://localhost:8080/api/thread/${newThreadId}`,
-      );
-      const res = await response.json();
-      console.log(res);
-      setPrevChat(res);
+      const response = await apiFetch(`/api/thread/${newThreadId}`, {
+        method: "GET",
+      });
+
+      if (response.status === 401) {
+        await checkAuth();
+        return;
+      }
+
+      if (!response.ok) {
+        throw new Error("Failed to load conversation");
+      }
+
+      const data = await response.json();
+
+      setCurrThreadId(newThreadId);
+      setPrevChat(data);
       setNewChat(false);
       setReply(null);
-    } catch (err) {
-      console.log(err);
+    } catch (error) {
+      console.error("Error changing thread:", error);
     }
   };
 
   const deleteThread = async (threadId) => {
     try {
-      const response = await fetch(
-        `http://localhost:8080/api/thread/${threadId}`,
-        { method: "DELETE" },
-      );
-      const res = await response.json();
-      console.log(res);
+      const response = await apiFetch(`/api/thread/${threadId}`, {
+        method: "DELETE",
+      });
+
+      if (response.status === 401) {
+        await checkAuth();
+        return;
+      }
+
+      if (!response.ok) {
+        throw new Error("Failed to delete conversation");
+      }
 
       setAllThreads((prev) =>
         prev.filter((thread) => thread.threadId !== threadId),
       );
-      if (threadId == currThreadId) {
+
+      if (threadId === currThreadId) {
         createNewChat();
       }
-    } catch (err) {
-      console.log(err);
+    } catch (error) {
+      console.error("Error deleting thread:", error);
     }
   };
+
   return (
     <section className="sidebar">
       <button onClick={createNewChat}>
-        <img src="src\assets\blacklogo.png" alt="gpt logo" className="logo" />
+        <img
+          src="/src/assets/blacklogo.png"
+          alt="SigmaGPT logo"
+          className="logo"
+        />
         <span>
           <i className="fa-solid fa-pen-to-square"></i>
         </span>
       </button>
 
       <ul className="history">
-        {allThreads?.map((thread, idx) => (
+        {allThreads?.map((thread) => (
           <li
-            key={idx}
-            onClick={(e) => changeThread(thread.threadId)}
+            key={thread.threadId}
+            onClick={() => changeThread(thread.threadId)}
             className={thread.threadId === currThreadId ? "highlighted" : ""}
           >
             {thread.title}
+
             <i
               className="fa-solid fa-trash"
               onClick={(e) => {
@@ -111,4 +152,5 @@ function Sidebar() {
     </section>
   );
 }
+
 export default Sidebar;
