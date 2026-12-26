@@ -6,7 +6,7 @@ import cors from "cors";
 import helmet from "helmet";
 import cookieParser from "cookie-parser";
 import mongoose from "mongoose";
-import rateLimit from "express-rate-limit";
+import {rateLimit} from "express-rate-limit";
 import "dotenv/config";
 
 import passport from "./config/passport.js";
