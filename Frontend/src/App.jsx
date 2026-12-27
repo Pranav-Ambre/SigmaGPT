@@ -12,6 +12,7 @@ import { v1 as uuidv1 } from "uuid";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
 import ProtectedRoute from "./components/ProtectedRoute";
+import ErrorPage from "./components/ErrorPage/ErrorPage";
 
 function Dashboard() {
   const [prompt, setPrompt] = useState("");
@@ -52,6 +53,9 @@ function App() {
       {/* Public routes */}
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
+
+      {/* Custom error route */}
+      <Route path="/error" element={<ErrorPage />} />
 
       {/* Protected routes */}
       <Route element={<ProtectedRoute />}>

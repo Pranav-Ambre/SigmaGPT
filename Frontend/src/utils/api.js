@@ -4,6 +4,41 @@ let csrfToken = null;
 let csrfPromise = null;
 let refreshPromise = null;
 
+// Redirect to the same custom error page
+const redirectToError = () => {
+  if (window.location.pathname !== "/error") {
+    window.location.replace("/error");
+  }
+};
+
+// Detect network errors
+const handleNetworkError = () => {
+  redirectToError();
+};
+
+// Detect backend and AI service errors
+const handleApiError = async (response) => {
+  let data = {};
+
+  try {
+    data = await response.clone().json();
+  } catch {
+    // Response may not contain JSON.
+  }
+
+  // Gemini API quota exceeded
+  if (response.status === 429 && data.code === "AI_LIMIT_REACHED") {
+    redirectToError();
+    return;
+  }
+
+  // Backend/server errors
+  if ([500, 502, 503, 504].includes(response.status)) {
+    redirectToError();
+  }
+};
+
+// Get API error message
 export const getApiErrorMessage = async (
   response,
   fallback = "Something went wrong. Please try again.",
@@ -16,7 +51,7 @@ export const getApiErrorMessage = async (
   }
 };
 
-// Get CSRF token from backend
+// Get CSRF token
 export const getCsrfToken = async () => {
   if (csrfToken) return csrfToken;
 
@@ -26,6 +61,8 @@ export const getCsrfToken = async () => {
       credentials: "include",
     })
       .then(async (response) => {
+        await handleApiError(response);
+
         if (!response.ok) {
           throw new Error("Unable to obtain CSRF token");
         }
@@ -34,6 +71,13 @@ export const getCsrfToken = async () => {
         csrfToken = data.csrfToken;
 
         return csrfToken;
+      })
+      .catch((error) => {
+        if (error instanceof TypeError) {
+          handleNetworkError();
+        }
+
+        throw error;
       })
       .finally(() => {
         csrfPromise = null;
@@ -49,23 +93,34 @@ export const refreshAccessToken = async () => {
     refreshPromise = (async () => {
       const token = await getCsrfToken();
 
-      return fetch(`${API_URL}/api/auth/refresh`, {
+      const response = await fetch(`${API_URL}/api/auth/refresh`, {
         method: "POST",
         credentials: "include",
         headers: {
           "X-CSRF-Token": token,
         },
       });
-    })().finally(() => {
-      refreshPromise = null;
-    });
+
+      await handleApiError(response);
+
+      return response;
+    })()
+      .catch((error) => {
+        if (error instanceof TypeError) {
+          handleNetworkError();
+        }
+
+        throw error;
+      })
+      .finally(() => {
+        refreshPromise = null;
+      });
   }
 
   return refreshPromise;
 };
 
 // Main API helper
-
 export const apiFetch = async (endpoint, options = {}) => {
   const method = (options.method || "GET").toUpperCase();
 
@@ -79,15 +134,13 @@ export const apiFetch = async (endpoint, options = {}) => {
 
   const unsafeMethods = ["POST", "PUT", "PATCH", "DELETE"];
 
+  // Attach CSRF token to unsafe requests
   if (unsafeMethods.includes(method)) {
     const token = await getCsrfToken();
+
     requestOptions.headers["X-CSRF-Token"] = token;
   }
 
-  // Send the original request
-  let response = await fetch(`${API_URL}${endpoint}`, requestOptions);
-
-  // Authentication endpoints that must not trigger automatic refresh
   const excludedEndpoints = [
     "/api/auth/login",
     "/api/auth/register",
@@ -96,25 +149,46 @@ export const apiFetch = async (endpoint, options = {}) => {
     "/api/auth/csrf-token",
   ];
 
+  let response;
+
+  // Send original request
+  try {
+    response = await fetch(`${API_URL}${endpoint}`, requestOptions);
+  } catch (error) {
+    if (error instanceof TypeError) {
+      handleNetworkError();
+    }
+
+    throw error;
+  }
+
+  // Handle authentication separately
   const shouldRefresh =
     response.status === 401 && !excludedEndpoints.includes(endpoint);
 
-  if (!shouldRefresh) {
-    return response;
+  if (shouldRefresh) {
+    const refreshResponse = await refreshAccessToken();
+
+    if (!refreshResponse.ok) {
+      window.dispatchEvent(new CustomEvent("auth:session-expired"));
+
+      return response;
+    }
+
+    // Retry original request once
+    try {
+      response = await fetch(`${API_URL}${endpoint}`, requestOptions);
+    } catch (error) {
+      if (error instanceof TypeError) {
+        handleNetworkError();
+      }
+
+      throw error;
+    }
   }
 
-  // Attempt to refresh the access token
-  const refreshResponse = await refreshAccessToken();
-
-  if (!refreshResponse.ok) {
-    // Refresh token is invalid or expired.
-    window.dispatchEvent(new CustomEvent("auth:session-expired"));
-
-    return response;
-  }
-
-  // Retry the original request once
-  response = await fetch(`${API_URL}${endpoint}`, requestOptions);
+  // Centralized error handling
+  await handleApiError(response);
 
   return response;
 };

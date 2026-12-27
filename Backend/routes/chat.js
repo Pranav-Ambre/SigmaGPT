@@ -6,7 +6,7 @@ import { doubleCsrfProtection } from "../middleware/csrfMiddleware.js";
 
 const router = express.Router();
 
-// Protect every route in this router
+// Protect every route
 router.use(authMiddleware);
 
 // ===============================
@@ -21,9 +21,10 @@ router.get("/thread", async (req, res) => {
 
     return res.status(200).json(threads);
   } catch (error) {
-    console.error(error);
+    console.error("Fetch threads error:", error.message);
 
     return res.status(500).json({
+      success: false,
       error: "Failed to fetch threads",
     });
   }
@@ -42,15 +43,17 @@ router.get("/thread/:threadId", async (req, res) => {
 
     if (!thread) {
       return res.status(404).json({
+        success: false,
         error: "Thread not found",
       });
     }
 
     return res.status(200).json(thread.messages);
   } catch (error) {
-    console.error(error);
+    console.error("Fetch chat error:", error.message);
 
     return res.status(500).json({
+      success: false,
       error: "Failed to fetch chat",
     });
   }
@@ -69,6 +72,7 @@ router.delete("/thread/:threadId", doubleCsrfProtection, async (req, res) => {
 
     if (!deletedThread) {
       return res.status(404).json({
+        success: false,
         error: "Thread not found",
       });
     }
@@ -78,9 +82,10 @@ router.delete("/thread/:threadId", doubleCsrfProtection, async (req, res) => {
       message: "Thread deleted successfully",
     });
   } catch (error) {
-    console.error(error);
+    console.error("Delete thread error:", error.message);
 
     return res.status(500).json({
+      success: false,
       error: "Failed to delete thread",
     });
   }
@@ -93,7 +98,7 @@ router.delete("/thread/:threadId", doubleCsrfProtection, async (req, res) => {
 router.post("/chat", doubleCsrfProtection, async (req, res) => {
   const { threadId, message } = req.body;
 
-  // Validate input types
+  // Validate input
   if (typeof threadId !== "string" || typeof message !== "string") {
     return res.status(400).json({
       success: false,
@@ -104,7 +109,6 @@ router.post("/chat", doubleCsrfProtection, async (req, res) => {
   const normalizedThreadId = threadId.trim();
   const normalizedMessage = message.trim();
 
-  // Validate thread ID
   if (normalizedThreadId.length === 0 || normalizedThreadId.length > 100) {
     return res.status(400).json({
       success: false,
@@ -112,7 +116,6 @@ router.post("/chat", doubleCsrfProtection, async (req, res) => {
     });
   }
 
-  // Validate message
   if (normalizedMessage.length === 0 || normalizedMessage.length > 10000) {
     return res.status(400).json({
       success: false,
@@ -145,6 +148,7 @@ router.post("/chat", doubleCsrfProtection, async (req, res) => {
       });
     }
 
+    // Generate AI response
     const assistantReply = await getOpenAIAPIResponse(normalizedMessage);
 
     thread.messages.push({
@@ -157,14 +161,34 @@ router.post("/chat", doubleCsrfProtection, async (req, res) => {
     await thread.save();
 
     return res.status(200).json({
+      success: true,
       reply: assistantReply,
     });
   } catch (error) {
-    console.error("Chat API error:", error);
+    // Gemini quota exceeded
+    if (error.code === "AI_LIMIT_REACHED") {
+      return res.status(429).json({
+        success: false,
+        code: "AI_LIMIT_REACHED",
+        message: "AI service usage limit reached.",
+      });
+    }
+
+    // Other AI service failures
+    if (error.code === "AI_SERVICE_ERROR") {
+      return res.status(502).json({
+        success: false,
+        code: "AI_SERVICE_ERROR",
+        message: "AI service is temporarily unavailable.",
+      });
+    }
+
+    console.error("Chat API error:", error.message);
 
     return res.status(500).json({
       success: false,
-      error: "Something went wrong",
+      code: "SERVER_ERROR",
+      message: "Something went wrong.",
     });
   }
 });

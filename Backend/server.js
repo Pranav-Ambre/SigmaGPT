@@ -26,21 +26,30 @@ const isProduction = process.env.NODE_ENV === "production";
 // CORS CONFIGURATION
 // ===============================
 
-const allowedOrigins = (
+const configuredOrigins = (
   process.env.CLIENT_URLS ||
   process.env.CLIENT_URL ||
-  "http://localhost:5173"
+  ""
 )
   .split(",")
   .map((origin) => origin.trim())
   .filter(Boolean);
 
+// Allow localhost during development
+const allowedOrigins = [
+  ...configuredOrigins,
+  ...(!isProduction ? ["http://localhost:5173"] : []),
+];
+
 app.use(
   cors({
     origin: (origin, callback) => {
-      // Allow requests without an Origin header
-      // (health checks and server-to-server requests).
-      if (!origin || allowedOrigins.includes(origin)) {
+      // Allow server-to-server requests and health checks
+      if (!origin) {
+        return callback(null, true);
+      }
+
+      if (allowedOrigins.includes(origin)) {
         return callback(null, true);
       }
 

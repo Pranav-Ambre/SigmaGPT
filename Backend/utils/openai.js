@@ -1,4 +1,3 @@
-
 import "dotenv/config";
 
 const getOpenAIAPIResponse = async (message) => {
@@ -13,31 +12,70 @@ const getOpenAIAPIResponse = async (message) => {
         body: JSON.stringify({
           contents: [
             {
-              parts: [
-                {
-                  text: message,
-                },
-              ],
+              parts: [{ text: message }],
             },
           ],
         }),
-      }
+      },
     );
 
     const data = await response.json();
 
     if (!response.ok) {
-      console.error("Gemini API Error:", data);
-      throw new Error(
-        data.error?.message || "Gemini API request failed"
-      );
+      const geminiError = data.error || {};
+
+      const isQuotaError =
+        response.status === 429 || geminiError.status === "RESOURCE_EXHAUSTED";
+
+      if (isQuotaError) {
+        const error = new Error("AI service usage limit reached.");
+
+        error.statusCode = 429;
+        error.code = "AI_LIMIT_REACHED";
+
+        throw error;
+      }
+
+      console.error("Gemini API Error:", {
+        status: response.status,
+        message: geminiError.message,
+      });
+
+      const error = new Error("Unable to generate an AI response.");
+
+      error.statusCode = 502;
+      error.code = "AI_SERVICE_ERROR";
+
+      throw error;
     }
 
-    return data.candidates[0].content.parts[0].text;
+    const generatedText = data.candidates?.[0]?.content?.parts
+      ?.map((part) => part.text || "")
+      .join("");
 
+    if (!generatedText) {
+      const error = new Error("Gemini returned an empty response.");
+
+      error.statusCode = 502;
+      error.code = "AI_SERVICE_ERROR";
+
+      throw error;
+    }
+
+    return generatedText;
   } catch (err) {
-    console.error("Gemini API Error:", err.message);
-    throw err;
+    if (err.code === "AI_LIMIT_REACHED" || err.code === "AI_SERVICE_ERROR") {
+      throw err;
+    }
+
+    console.error("Gemini Connection Error:", err.message);
+
+    const error = new Error("Unable to connect to the AI service.");
+
+    error.statusCode = 502;
+    error.code = "AI_SERVICE_ERROR";
+
+    throw error;
   }
 };
 
